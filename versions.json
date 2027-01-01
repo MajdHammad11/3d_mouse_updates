@@ -2,6 +2,37 @@
   "chip": "ESP32-C3",
   "versions": [
     {
+      "version": 2,
+      "date": "2027-01-01",
+      "notes": "Same as version 1, but the blue light on the board blinks.",
+      "parts": [
+        {
+          "path": "firmware/2/bootloader.bin",
+          "offset": 0,
+          "sha256": "9b2fa5e4af7cf282b2db5ed726b26bcca0aec7946eb3fdacc14444195ba754b3",
+          "md5": "5af3087a3a980ea4e10d0e0b755bf7d4"
+        },
+        {
+          "path": "firmware/2/partitions.bin",
+          "offset": 32768,
+          "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1",
+          "md5": "a039c66cd3488176037b616b7595fe72"
+        },
+        {
+          "path": "firmware/2/boot_app0.bin",
+          "offset": 57344,
+          "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0",
+          "md5": "e6327541e2dc394ca2c3b3280ac0f39f"
+        },
+        {
+          "path": "firmware/2/firmware.bin",
+          "offset": 65536,
+          "sha256": "cace8dd7c4670956981d217bc767f8ff783fd259c2b5d07abfeb16948163ac79",
+          "md5": "b689fe6362b104624eb4999ce5b3ee28"
+        }
+      ]
+    },
+    {
       "version": 1,
       "date": "2027-01-01",
       "notes": "Normal firmware, without the light.",
