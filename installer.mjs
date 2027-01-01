@@ -8,7 +8,9 @@ const CONNECT_ATTEMPTS = 3;
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-let release = null; // latest.json, with the downloaded bytes in parts[].data
+let chip = ''; // the only chip these firmwares run on
+let firmwares = []; // from firmwares.json, in display order
+let release = null; // the chosen one, with the downloaded bytes in parts[].data
 let busy = false;
 
 // ---- Page -----------------------------------------------------------------
@@ -64,16 +66,66 @@ async function download(path, options) {
   return response;
 }
 
-async function loadRelease() {
-  const info = await (await download(`latest.json?t=${Date.now()}`, { cache: 'no-store' })).json();
-  await Promise.all(info.parts.map(async (part) => {
+async function loadParts(firmware) {
+  await Promise.all(firmware.parts.map(async (part) => {
+    if (part.data) return; // already downloaded
     const buffer = await (await download(part.path)).arrayBuffer();
     if (hex(await crypto.subtle.digest('SHA-256', buffer)) !== part.sha256) {
       throw new Error(`${part.path}: damaged download`);
     }
     part.data = new Uint8Array(buffer);
   }));
-  return info;
+}
+
+// Downloads the chosen firmware. Install stays disabled until it is complete.
+async function choose(firmware) {
+  release = firmware;
+  $('install').disabled = true;
+  $('status').hidden = true;
+  log(`chosen: ${firmware.kind} ${firmware.version}`);
+  try {
+    await loadParts(firmware);
+    if (release === firmware) $('install').disabled = false; // not changed meanwhile
+  } catch (error) {
+    if (release === firmware) downloadFailed(error);
+  }
+}
+
+function downloadFailed(error) {
+  log(`${error.name}: ${error.message}`);
+  show('bad', 'Could not download the update',
+    'Check your internet connection and reload this page. The mouse has not been changed.');
+}
+
+function line(className, text) {
+  const span = document.createElement('span');
+  span.className = className;
+  span.textContent = text;
+  return span;
+}
+
+// One firmware: just show its version. Several: a list to choose from.
+function showFirmwares(selected) {
+  if (firmwares.length === 1) {
+    $('version').textContent = `Newest version: ${selected.version} (${selected.date})`;
+    $('notes').textContent = selected.notes;
+    $('notes').hidden = !selected.notes;
+    return;
+  }
+  $('version').hidden = true;
+  $('kinds').hidden = false;
+  for (const firmware of firmwares) {
+    const label = document.createElement('label');
+    label.className = 'kind';
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'radio', name: 'kind', value: firmware.kind, checked: firmware === selected });
+    input.addEventListener('change', () => choose(firmware));
+    const text = document.createElement('span');
+    text.append(line('title', firmware.title), line('', firmware.description),
+      line('small muted', `Version ${firmware.version} (${firmware.date}): ${firmware.notes}`));
+    label.append(input, text);
+    $('kinds').append(label);
+  }
 }
 
 // ---- Talking to the mouse -------------------------------------------------
@@ -200,6 +252,7 @@ async function choosePort() {
 
 async function install() {
   const chosen = await choosePort();
+  const title = `${release.title} ${release.version}`;
   busy = true;
   progress(0);
   show('', 'Connecting to the mouse…');
@@ -207,11 +260,11 @@ async function install() {
   let written;
   try {
     log(`chip: ${session.loader.chip.CHIP_NAME}`);
-    if (session.loader.chip.CHIP_NAME !== release.chip) {
+    if (session.loader.chip.CHIP_NAME !== chip) {
       throw new UserError('This is not the 3D mouse',
         `The chosen device has a different chip (${session.loader.chip.CHIP_NAME}). Nothing was changed.`);
     }
-    show('', `Installing version ${release.version}…`, 'Do not unplug the mouse.');
+    show('', `Installing ${title}…`, 'Do not unplug the mouse.');
     written = await write(session);
     await session.transport.setRTS(true); // restart into the new firmware
     await sleep(100);
@@ -224,9 +277,9 @@ async function install() {
   show('', 'Checking that the mouse starts…', 'Keep it still for a few seconds.');
   const version = await askVersion(session.port);
   log(`mouse reports: ${version}`);
-  if (version === release.version) {
-    show('good', written ? 'Done' : 'Already up to date',
-      `The mouse is running version ${version}. You can close this page.`);
+  if (version === `${release.kind}-${release.version}`) {
+    show('good', written ? 'Done' : 'Already installed',
+      `The mouse is running ${title}. You can close this page.`);
   } else {
     throw new UserError('Installed, but the mouse did not answer', 'Try this:', [
       'Unplug the mouse, wait a few seconds and plug it back in.',
@@ -237,7 +290,7 @@ async function install() {
 }
 
 async function onInstall() {
-  $('install').disabled = true;
+  $('install').disabled = $('kinds').disabled = true;
   try {
     await install();
   } catch (error) {
@@ -247,7 +300,7 @@ async function onInstall() {
   } finally {
     busy = false;
     progress(null);
-    $('install').disabled = false;
+    $('install').disabled = $('kinds').disabled = false;
   }
 }
 
@@ -266,15 +319,19 @@ if (!('serial' in navigator)) {
     'Open this page in Google Chrome or Microsoft Edge on a computer, not on a phone.');
 } else {
   try {
-    release = await loadRelease();
-    $('version').textContent = `Newest version: ${release.version} (${release.date})`;
-    $('notes').textContent = release.notes;
-    $('notes').hidden = !release.notes;
-    $('install').disabled = false;
+    const list = await (await download(`firmwares.json?t=${Date.now()}`, { cache: 'no-store' })).json();
+    ({ chip, firmwares } = list);
+    // A link ending in ?firmware=<kind> opens with that firmware selected.
+    const wanted = new URLSearchParams(location.search).get('firmware');
+    const linked = firmwares.find((firmware) => firmware.kind === wanted);
+    showFirmwares(linked ?? firmwares[0]);
+    await choose(linked ?? firmwares[0]);
+    if (wanted && !linked) {
+      show('bad', 'The firmware in your link is no longer available',
+        'Ask whoever sent you the link which one to install.');
+    }
   } catch (error) {
-    log(`${error.name}: ${error.message}`);
     $('version').hidden = true;
-    show('bad', 'Could not download the update',
-      'Check your internet connection and reload this page. The mouse has not been changed.');
+    downloadFailed(error);
   }
 }
