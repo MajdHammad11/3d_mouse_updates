@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "date": "2027-01-01",
+  "notes": "First version with easy updates.",
+  "chip": "ESP32-C3",
+  "parts": [
+    {
+      "path": "firmware/1.0.0/bootloader.bin",
+      "offset": 0,
+      "sha256": "9b2fa5e4af7cf282b2db5ed726b26bcca0aec7946eb3fdacc14444195ba754b3",
+      "md5": "5af3087a3a980ea4e10d0e0b755bf7d4"
+    },
+    {
+      "path": "firmware/1.0.0/partitions.bin",
+      "offset": 32768,
+      "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1",
+      "md5": "a039c66cd3488176037b616b7595fe72"
+    },
+    {
+      "path": "firmware/1.0.0/boot_app0.bin",
+      "offset": 57344,
+      "sha256": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0",
+      "md5": "e6327541e2dc394ca2c3b3280ac0f39f"
+    },
+    {
+      "path": "firmware/1.0.0/firmware.bin",
+      "offset": 65536,
+      "sha256": "465d9fd749c8ad8050406ac4661bd7f73d5853cebc870fe352ef1f9c801374e8",
+      "md5": "ec877b7c888925f521ad0bb0eab2fa08"
+    }
+  ]
+}
