@@ -8,8 +8,8 @@ const CONNECT_ATTEMPTS = 3;
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-let chip = ''; // the only chip these firmwares run on
-let firmwares = []; // from firmwares.json, in display order
+let chip = ''; // the only chip this firmware runs on
+let versions = []; // from versions.json, newest first
 let release = null; // the chosen one, with the downloaded bytes in parts[].data
 let busy = false;
 
@@ -66,8 +66,8 @@ async function download(path, options) {
   return response;
 }
 
-async function loadParts(firmware) {
-  await Promise.all(firmware.parts.map(async (part) => {
+async function loadParts(version) {
+  await Promise.all(version.parts.map(async (part) => {
     if (part.data) return; // already downloaded
     const buffer = await (await download(part.path)).arrayBuffer();
     if (hex(await crypto.subtle.digest('SHA-256', buffer)) !== part.sha256) {
@@ -77,17 +77,18 @@ async function loadParts(firmware) {
   }));
 }
 
-// Downloads the chosen firmware. Install stays disabled until it is complete.
-async function choose(firmware) {
-  release = firmware;
+// Downloads the chosen version. Install stays disabled until it is complete.
+async function choose(version) {
+  release = version;
+  $('notes').textContent = `${version.notes} (${version.date})`;
   $('install').disabled = true;
   $('status').hidden = true;
-  log(`chosen: ${firmware.kind} ${firmware.version}`);
+  log(`chosen: version ${version.version}`);
   try {
-    await loadParts(firmware);
-    if (release === firmware) $('install').disabled = false; // not changed meanwhile
+    await loadParts(version);
+    if (release === version) $('install').disabled = false; // not changed meanwhile
   } catch (error) {
-    if (release === firmware) downloadFailed(error);
+    if (release === version) downloadFailed(error);
   }
 }
 
@@ -97,35 +98,12 @@ function downloadFailed(error) {
     'Check your internet connection and reload this page. The mouse has not been changed.');
 }
 
-function line(className, text) {
-  const span = document.createElement('span');
-  span.className = className;
-  span.textContent = text;
-  return span;
-}
-
-// One firmware: just show its version. Several: a list to choose from.
-function showFirmwares(selected) {
-  if (firmwares.length === 1) {
-    $('version').textContent = `Newest version: ${selected.version} (${selected.date})`;
-    $('notes').textContent = selected.notes;
-    $('notes').hidden = !selected.notes;
-    return;
-  }
-  $('version').hidden = true;
-  $('kinds').hidden = false;
-  for (const firmware of firmwares) {
-    const label = document.createElement('label');
-    label.className = 'kind';
-    const input = document.createElement('input');
-    Object.assign(input, { type: 'radio', name: 'kind', value: firmware.kind, checked: firmware === selected });
-    input.addEventListener('change', () => choose(firmware));
-    const text = document.createElement('span');
-    text.append(line('title', firmware.title), line('', firmware.description),
-      line('small muted', `Version ${firmware.version} (${firmware.date}): ${firmware.notes}`));
-    label.append(input, text);
-    $('kinds').append(label);
-  }
+function showVersions(selected) {
+  $('versions').replaceChildren(...versions.map((version, index) => new Option(
+    `Version ${version.version}${index === 0 ? ' (newest)' : ''}`, version.version,
+    false, version === selected)));
+  $('versions').addEventListener('change', () => choose(versions[$('versions').selectedIndex]));
+  $('versions').disabled = false;
 }
 
 // ---- Talking to the mouse -------------------------------------------------
@@ -252,7 +230,7 @@ async function choosePort() {
 
 async function install() {
   const chosen = await choosePort();
-  const title = `${release.title} ${release.version}`;
+  const title = `version ${release.version}`;
   busy = true;
   progress(0);
   show('', 'Connecting to the mouse…');
@@ -277,7 +255,7 @@ async function install() {
   show('', 'Checking that the mouse starts…', 'Keep it still for a few seconds.');
   const version = await askVersion(session.port);
   log(`mouse reports: ${version}`);
-  if (version === `${release.kind}-${release.version}`) {
+  if (version === String(release.version)) {
     show('good', written ? 'Done' : 'Already installed',
       `The mouse is running ${title}. You can close this page.`);
   } else {
@@ -290,7 +268,7 @@ async function install() {
 }
 
 async function onInstall() {
-  $('install').disabled = $('kinds').disabled = true;
+  $('install').disabled = $('versions').disabled = true;
   try {
     await install();
   } catch (error) {
@@ -300,7 +278,7 @@ async function onInstall() {
   } finally {
     busy = false;
     progress(null);
-    $('install').disabled = $('kinds').disabled = false;
+    $('install').disabled = $('versions').disabled = false;
   }
 }
 
@@ -314,24 +292,24 @@ $('install').addEventListener('click', onInstall);
 
 log(navigator.userAgent);
 if (!('serial' in navigator)) {
-  $('version').hidden = true;
+  $('versions').replaceChildren(new Option('Not available'));
   show('bad', 'This browser cannot install updates',
     'Open this page in Google Chrome or Microsoft Edge on a computer, not on a phone.');
 } else {
   try {
-    const list = await (await download(`firmwares.json?t=${Date.now()}`, { cache: 'no-store' })).json();
-    ({ chip, firmwares } = list);
-    // A link ending in ?firmware=<kind> opens with that firmware selected.
-    const wanted = new URLSearchParams(location.search).get('firmware');
-    const linked = firmwares.find((firmware) => firmware.kind === wanted);
-    showFirmwares(linked ?? firmwares[0]);
-    await choose(linked ?? firmwares[0]);
+    const list = await (await download(`versions.json?t=${Date.now()}`, { cache: 'no-store' })).json();
+    ({ chip, versions } = list);
+    // A link ending in ?version=1 opens with that version selected.
+    const wanted = new URLSearchParams(location.search).get('version');
+    const linked = versions.find((version) => String(version.version) === wanted);
+    showVersions(linked ?? versions[0]);
+    await choose(linked ?? versions[0]);
     if (wanted && !linked) {
-      show('bad', 'The firmware in your link is no longer available',
+      show('bad', 'The version in your link does not exist',
         'Ask whoever sent you the link which one to install.');
     }
   } catch (error) {
-    $('version').hidden = true;
+    $('versions').replaceChildren(new Option('Not available'));
     downloadFailed(error);
   }
 }
